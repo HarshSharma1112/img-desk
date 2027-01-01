@@ -10,7 +10,7 @@ migrate:
 logs:
 	docker compose logs --tail=100
 health:
-	curl -fsS http://127.0.0.1:8000/api/health/
+	curl --retry 8 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:8000/api/health/
 test:
 	docker compose exec -T backend pytest
 	docker compose exec -T frontend npm test

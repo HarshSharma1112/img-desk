@@ -10,3 +10,4 @@ DJANGO_SETTINGS_MODULE = "config.settings"
 pythonpath = ["."]
 [tool.ruff.lint.per-file-ignores]
 "*/migrations/*.py" = ["RUF012"]
+"desk/models.py" = ["RUF012"]

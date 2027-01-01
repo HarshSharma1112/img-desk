@@ -9,6 +9,7 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "accounts",
+    "desk",
     "rest_framework",
 ]
 AUTH_USER_MODEL = "accounts.User"
