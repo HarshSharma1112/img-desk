@@ -26,3 +26,7 @@ urlpatterns += [
     path("api/notifications/", desk.notices),
 ]
 urlpatterns.append(path(base + "issues/<int:number>/incident/", desk.incident))
+urlpatterns += [
+    path(base + "issues/<int:number>/workbook/", desk.book),
+    path(base + "knowledge/<str:kind>/", desk.knowledge),
+]

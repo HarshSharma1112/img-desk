@@ -222,3 +222,83 @@ def incident(request, app, number):
             ),
         }
     )
+
+
+@api_view(["GET", "POST"])
+def book(request, app, number):
+    from .knowledge import FIELDS, promote, workbook, write
+
+    if request.method == "GET":
+        return Response(
+            workbook(get_issue(request.user, app, number), request.user) or {}
+        )
+    data = request.data
+    require(isinstance(data, dict))
+    if "topic" in data:
+        entry = promote(
+            request.user, app, number, data["topic"], data.get("fields", list(FIELDS))
+        )
+        return Response({"entry": entry.pk})
+    publish = data.get("publish", False)
+    require(type(publish) is bool)
+    return Response(
+        write(
+            request.user,
+            app,
+            number,
+            {k: v for k, v in data.items() if k != "publish"},
+            publish,
+        )
+    )
+
+
+@api_view(["GET", "POST"])
+def knowledge(request, app, kind):
+    from django.db import transaction
+
+    from .knowledge import search, store
+    from .models import App, Document, Entry, Repository
+    from .policy import MANAGERS
+    from .repositories import address
+    from .tasks import sync_repo
+
+    role(request.user, app, (*TEAM, "viewer"))
+    require(kind in ("docs", "books", "runbook", "repositories"))
+    if request.method == "GET":
+        if kind == "repositories":
+            return Response(
+                list(
+                    Repository.objects.filter(app_id=app).values(
+                        "id", "url", "synced", "error"
+                    )
+                )
+            )
+        if kind == "runbook":
+            return Response(
+                list(
+                    Entry.objects.filter(topic__app_id=app).values(
+                        "topic__title", "source_id", "body"
+                    )[:50]
+                )
+            )
+        if kind == "docs" and "q" not in request.GET:
+            return Response(
+                list(
+                    Document.objects.filter(app_id=app).values("id", "path", "body")[
+                        :50
+                    ]
+                )
+            )
+        return Response(search(request.user, request.GET.get("q"), app, kind == "docs"))
+    role(request.user, app, MANAGERS)
+    data = request.data
+    require(isinstance(data, dict))
+    if kind == "repositories":
+        address(data.get("url"))
+        repo, _ = Repository.objects.get_or_create(app_id=app, url=data["url"])
+        transaction.on_commit(lambda: sync_repo.delay(repo.pk))
+        return Response({"id": repo.pk}, 202)
+    require(kind == "docs")
+    with transaction.atomic():
+        App.objects.select_for_update().get(pk=app)
+        return Response({"id": store(app, data.get("path"), data.get("body")).pk})

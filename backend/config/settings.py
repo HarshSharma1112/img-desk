@@ -83,3 +83,4 @@ CELERY_BEAT_SCHEDULE["incident-check"] = {
     "task": "desk.tasks.check_incidents",
     "schedule": 10,
 }
+CELERY_BEAT_SCHEDULE["sync"] = {"task": "desk.tasks.sync_all", "schedule": 3600}

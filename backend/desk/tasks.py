@@ -55,3 +55,18 @@ def check_incidents():
         created__lte=cutoff(), acknowledged=None, resolved=None, escalated=None
     ).values_list("pk", flat=True):
         escalate(pk)
+
+
+@shared_task
+def sync_repo(pk):
+    from .repositories import sync
+
+    sync(pk)
+
+
+@shared_task
+def sync_all():
+    from .models import Repository
+
+    for pk in Repository.objects.values_list("pk", flat=True):
+        sync_repo.delay(pk)

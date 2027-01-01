@@ -1,4 +1,6 @@
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 from django.db import models as m
 from django.db.models import F, Q
 
@@ -174,7 +176,24 @@ class IncidentUpdate(Record):
     body = m.TextField()
 
 
+FIELDS = (
+    "summary",
+    "symptoms",
+    "cause",
+    "components",
+    "steps",
+    "fix",
+    "verification",
+    "prevention",
+)
+
+
 class Workbook(Record):
+    class Meta:
+        indexes = [
+            GinIndex(SearchVector(*FIELDS, config="english"), name="workbook_text")
+        ]
+
     issue = m.OneToOneField(Issue, on_delete=m.PROTECT)
     author = m.ForeignKey(USER, on_delete=m.PROTECT)
     published = m.BooleanField(default=False)
@@ -198,12 +217,17 @@ class Topic(Record):
 
 
 class Entry(Record):
+    class Meta:
+        indexes = [GinIndex(SearchVector("body", config="english"), name="entry_text")]
+
     topic = m.ForeignKey(Topic, on_delete=m.CASCADE)
     source = m.ForeignKey(Workbook, on_delete=m.PROTECT)
     body = m.TextField()
 
 
 class Repository(Record):
+    synced = m.DateTimeField(null=True)
+    error = m.TextField(blank=True)
     app = m.ForeignKey(App, on_delete=m.CASCADE)
     url = m.URLField()
 
@@ -229,6 +253,11 @@ class Section(Record):
 
     class Meta:
         unique_together = [("document", "position")]
+        indexes = [
+            GinIndex(
+                SearchVector("heading", "body", config="english"), name="section_text"
+            )
+        ]
 
 
 class Notification(Record):
