@@ -188,3 +188,37 @@ def notices(request):
             )[:100]
         )
     )
+
+
+@api_view(["GET", "POST"])
+def incident(request, app, number):
+    from .incidents import act
+    from .models import Incident
+
+    role(request.user, app, TEAM)
+    row = (
+        act(request.user, app, number, request.data)
+        if request.method == "POST"
+        else get_object_or_404(Incident, issue=get_issue(request.user, app, number))
+    )
+
+    def elapsed(stamp):
+        return (stamp - row.created).total_seconds() if stamp else None
+
+    return Response(
+        {
+            "stage": row.stage,
+            "severity": row.severity,
+            "created": row.created,
+            "acknowledged": row.acknowledged,
+            "resolved": row.resolved,
+            "escalated": row.escalated,
+            "tta": elapsed(row.acknowledged),
+            "ttr": elapsed(row.resolved),
+            "timeline": list(
+                row.incidentupdate_set.order_by("id").values(
+                    "state", "body", "author_id", "created"
+                )
+            ),
+        }
+    )

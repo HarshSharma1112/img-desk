@@ -25,3 +25,4 @@ urlpatterns += [
     path(base + "issues/<int:number>/comments/", desk.conversation),
     path("api/notifications/", desk.notices),
 ]
+urlpatterns.append(path(base + "issues/<int:number>/incident/", desk.incident))

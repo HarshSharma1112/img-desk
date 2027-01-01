@@ -44,3 +44,14 @@ def pending():
         .values_list("pk", flat=True)[:100]
     ):
         deliver.delay(pk)
+
+
+@shared_task
+def check_incidents():
+    from .incidents import cutoff, escalate
+    from .models import Incident
+
+    for pk in Incident.objects.filter(
+        created__lte=cutoff(), acknowledged=None, resolved=None, escalated=None
+    ).values_list("pk", flat=True):
+        escalate(pk)

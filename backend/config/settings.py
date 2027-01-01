@@ -78,3 +78,8 @@ CELERY_BROKER_URL = REDIS_URL.rsplit("/", 1)[0] + "/1"
 CELERY_TASK_IGNORE_RESULT = True
 EMAIL_FILE_PATH = "/tmp/desk-mail"
 CELERY_BEAT_SCHEDULE = {"retry-mail": {"task": "desk.tasks.pending", "schedule": 60}}
+ACK_SECONDS = int(os.getenv("ACK_SECONDS", "900"))
+CELERY_BEAT_SCHEDULE["incident-check"] = {
+    "task": "desk.tasks.check_incidents",
+    "schedule": 10,
+}

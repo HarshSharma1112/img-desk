@@ -152,6 +152,8 @@ class Activity(Record):
 
 
 class Incident(Record):
+    escalated = m.DateTimeField(null=True)
+    stage = m.CharField(max_length=20, default="investigating")
     issue = m.OneToOneField(Issue, on_delete=m.PROTECT)
     severity = m.PositiveSmallIntegerField(default=2)
     acknowledged = m.DateTimeField(null=True)

@@ -15,7 +15,6 @@ from .models import (
     App,
     AppMembership,
     Attachment,
-    Incident,
     Issue,
     IssueLabel,
     Relation,
@@ -112,8 +111,6 @@ def mutate(user, app, body, number=None, files=()):
             **{k: data.pop(k) for k in ("title", "description", "kind")},
         )
         changes = {"created": True, "status": "triage"}
-        if issue.kind == "down":
-            Incident.objects.create(issue=issue)
     else:
         issue = get_issue(user, app, number)
         changes = {}
@@ -145,6 +142,7 @@ def mutate(user, app, body, number=None, files=()):
     if "status" in data:
         closing = data["status"] in ("done", "cancelled")
         if closing and hasattr(issue, "incident"):
+            require(issue.incident.resolved is not None)
             require(Workbook.objects.filter(issue=issue, published=True).exists())
         issue.resolved = timezone.now() if data["status"] == "done" else None
         issue.resolver = user if issue.resolved else None
@@ -191,6 +189,10 @@ def mutate(user, app, body, number=None, files=()):
         if field in data:
             setattr(issue, field, data[field])
     issue.save()
+    if number is None and issue.kind == "down":
+        from .incidents import declare
+
+        declare(issue, user, 2)
     changes.update(data)
     if files:
         changes["files"] = [
