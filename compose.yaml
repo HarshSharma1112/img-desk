@@ -28,6 +28,18 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     volumes:
       - ./experiments:/experiments:ro
+  worker:
+    build: backend
+    env_file: .env
+    environment:
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.filebased.EmailBackend}
+    command: celery -A config worker -l WARNING --concurrency=2
+    depends_on: [postgres, redis]
+  beat:
+    build: backend
+    env_file: .env
+    command: celery -A config beat -l WARNING --schedule=/tmp/desk-beat
+    depends_on: [redis]
   frontend:
     build: frontend
     ports: ["127.0.0.1:5173:5173"]

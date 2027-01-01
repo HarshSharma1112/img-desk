@@ -107,7 +107,7 @@ def issues(request, app, number=None, view="list"):
 @api_view(["GET"])
 def download(request, app, number, file):
     issue = get_issue(request.user, app, number)
-    files = issue.attachment_set.filter(comment=None)
+    files = issue.attachment_set.all()
     if role(request.user, app) not in TEAM:
         files = files.filter(internal=False)
     record = get_object_or_404(files, pk=file)
@@ -138,3 +138,53 @@ def labels(request, app):
         )
         return Response({"id": label.pk})
     return Response(list(Label.objects.filter(app_id=app).values("id", "name")))
+
+
+@api_view(["GET", "POST"])
+def conversation(request, app, number):
+    from .collaboration import comment, comments
+
+    if request.method == "POST":
+        require(
+            isinstance(request.data, dict)
+            and not set(request.data) - {"body", "internal", "files"}
+        )
+        flag = request.data.get("internal", False)
+        if request.FILES:
+            flag = {"true": True, "false": False}.get(str(flag).lower())
+        row = comment(
+            request.user,
+            app,
+            number,
+            request.data.get("body"),
+            flag,
+            request.FILES.getlist("files"),
+        )
+        return Response({"id": row.pk}, 201)
+    return Response(
+        comments(get_issue(request.user, app, number), role(request.user, app))
+    )
+
+
+@api_view(["GET", "PATCH"])
+def notices(request):
+    from .collaboration import inbox
+
+    rows = inbox(request.user)
+    if request.method == "PATCH":
+        require(
+            isinstance(request.data, dict)
+            and set(request.data) == {"id", "read"}
+            and type(request.data.get("id")) is int
+            and type(request.data.get("read")) is bool
+        )
+        row = get_object_or_404(rows, pk=request.data["id"])
+        row.read = request.data["read"]
+        row.save(update_fields=["read"])
+    return Response(
+        list(
+            rows.order_by("-pk").values(
+                "id", "issue__app_id", "issue__number", "message", "read", "created"
+            )[:100]
+        )
+    )

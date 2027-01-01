@@ -21,3 +21,7 @@ urlpatterns += [
     path(base + "issues/<int:number>/files/<int:file>/", desk.download),
     path(base + "labels/", desk.labels),
 ]
+urlpatterns += [
+    path(base + "issues/<int:number>/comments/", desk.conversation),
+    path("api/notifications/", desk.notices),
+]

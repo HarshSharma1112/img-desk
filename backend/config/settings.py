@@ -68,3 +68,13 @@ CSRF_TRUSTED_ORIGINS = (
     else []
 )
 AUTHENTICATION_BACKENDS = ["desk.policy.DeskBackend"]
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {"hosts": [REDIS_URL]},
+    }
+}
+CELERY_BROKER_URL = REDIS_URL.rsplit("/", 1)[0] + "/1"
+CELERY_TASK_IGNORE_RESULT = True
+EMAIL_FILE_PATH = "/tmp/desk-mail"
+CELERY_BEAT_SCHEDULE = {"retry-mail": {"task": "desk.tasks.pending", "schedule": 60}}

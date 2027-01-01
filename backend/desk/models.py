@@ -230,6 +230,8 @@ class Section(Record):
 
 
 class Notification(Record):
+    internal = m.BooleanField(default=False)
+    sent = m.BooleanField(default=False)
     user = m.ForeignKey(USER, on_delete=m.CASCADE)
     issue = m.ForeignKey(Issue, on_delete=m.CASCADE)
     message = m.TextField()

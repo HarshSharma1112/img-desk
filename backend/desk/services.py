@@ -201,4 +201,7 @@ def mutate(user, app, body, number=None, files=()):
         actor=user,
         changes=json.loads(json.dumps(changes, cls=DjangoJSONEncoder)),
     )
+    from .collaboration import changed
+
+    changed(issue, user, changes)
     return issue

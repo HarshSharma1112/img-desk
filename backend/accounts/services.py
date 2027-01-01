@@ -1,9 +1,9 @@
 import secrets
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
-from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -16,7 +16,6 @@ def digest(email, code):
 
 
 def request_code(email):
-    code = f"{secrets.randbelow(1000000):06d}"
     now = timezone.now()
     with transaction.atomic():
         challenge, new = Challenge.objects.select_for_update().get_or_create(
@@ -26,11 +25,18 @@ def request_code(email):
             return
         if User.objects.filter(username=email).exists():
             return
+        code = otp(email, now)
+        challenge.sent = False
         challenge.digest = digest(email, code)
         challenge.issued = now
         challenge.attempts = 0
         challenge.save()
-    send_mail("IMG Desk verification", code, None, [email])
+    from .tasks import mail_code
+
+    if settings.EMAIL_BACKEND.endswith("locmem.EmailBackend"):
+        mail_code(challenge.pk)
+    else:
+        transaction.on_commit(lambda: mail_code.delay(challenge.pk), robust=True)
 
 
 @transaction.atomic
@@ -58,3 +64,13 @@ def verify(email, code, password):
 
 def signin(request, email, password):
     return authenticate(request, username=email, password=password)
+
+
+def otp(email, issued):
+    value = int(
+        salted_hmac(
+            "desk-delivery", email + issued.isoformat(), algorithm="sha256"
+        ).hexdigest(),
+        16,
+    )
+    return f"{value % 1000000:06d}"

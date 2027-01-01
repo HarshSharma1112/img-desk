@@ -7,6 +7,7 @@ class User(AbstractUser):
 
 
 class Challenge(models.Model):
+    sent = models.BooleanField(default=False)
     email = models.EmailField(unique=True)
     digest = models.CharField(max_length=64)
     issued = models.DateTimeField()
