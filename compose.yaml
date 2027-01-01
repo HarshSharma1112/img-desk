@@ -18,6 +18,8 @@ services:
   backend:
     build: backend
     env_file: .env
+    environment:
+      DESK_HTTPS: "0"
     depends_on:
       postgres:
         condition: service_healthy
