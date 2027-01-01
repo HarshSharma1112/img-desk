@@ -1,0 +1,14 @@
+name: Foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: make setup up migrate
+      - run: make health check mcp-smoke
+      - if: always()
+        run: make down
