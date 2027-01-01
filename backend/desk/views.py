@@ -1,0 +1,140 @@
+import io
+
+from django.db.models import Case, When
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from .inputs import Filters
+from .models import PRIORITIES
+from .policy import TEAM, role, visible
+from .services import PUBLIC, get_issue, mutate, require
+
+
+def present(item, access, detail=False):
+    out = {
+        "number": item.number,
+        "key": item.key,
+        "title": item.title,
+        "kind": item.kind,
+        "created": item.created,
+        "status": PUBLIC[item.status],
+    }
+    if access != "reporter":
+        out.update(
+            status=item.status,
+            priority=item.priority,
+            due=item.due,
+            assignee=item.assignee_id,
+            labels=[l.pk for l in item.labels.all()],
+        )
+    if detail:
+        out.update(description=item.description, url=item.url)
+        files = item.attachment_set.filter(comment=None)
+        if access not in TEAM:
+            files = files.filter(internal=False)
+        out["attachments"] = list(files.values("id", "name"))
+        if access != "reporter":
+            out.update(
+                parent=item.parent.number if item.parent else None,
+                related=list(item.relation_set.values_list("target__number", flat=True))
+                + list(item.incoming.values_list("issue__number", flat=True)),
+            )
+        events = item.activity_set.order_by("id")
+        if access in TEAM:
+            out["activity"] = list(events.values("created", "actor_id", "changes"))
+        else:
+            timeline = []
+            for event in events:
+                status = PUBLIC.get(event.changes.get("status"))
+                if status and (not timeline or timeline[-1]["status"] != status):
+                    timeline.append({"created": event.created, "status": status})
+            out["timeline"] = timeline
+    return out
+
+
+@api_view(["GET", "POST", "PATCH"])
+def issues(request, app, number=None, view="list"):
+    access = role(request.user, app)
+    if request.method != "GET":
+        if (request.method == "POST") != (number is None) or view != "list":
+            return Response({}, 405)
+        body = request.data
+        if request.FILES:
+            body = {k: v for k, v in body.items() if k != "files"}
+            require(set(request.FILES) == {"files"})
+        item = mutate(request.user, app, body, number, request.FILES.getlist("files"))
+        return Response(present(item, access, True), 200 if number else 201)
+    if number is not None:
+        return Response(present(get_issue(request.user, app, number), access, True))
+    form = Filters(data=request.query_params)
+    require(not set(request.query_params) - set(form.fields))
+    if access == "reporter":
+        require(view == "list" and not set(request.query_params) - {"page", "size"})
+    form.is_valid(raise_exception=True)
+    opts = dict(form.validated_data)
+    size = opts.pop("size")
+    start = (opts.pop("page") - 1) * size
+    sort = opts.pop("sort")
+    if "date" in opts:
+        opts["due"] = opts.pop("date")
+    if "label" in opts:
+        opts["labels__pk"] = opts.pop("label")
+    qs = (
+        visible(request.user, app)
+        .filter(**opts)
+        .select_related("app")
+        .prefetch_related("labels")
+    )
+    if view == "mine":
+        qs = qs.filter(assignee=request.user)
+    if sort.lstrip("-") == "priority":
+        qs = qs.annotate(
+            rank=Case(*[When(priority=p, then=i) for i, p in enumerate(PRIORITIES)])
+        )
+        sort = sort.replace("priority", "rank")
+    rows = [present(x, access) for x in qs.order_by(sort, "pk")[start : start + size]]
+    result = {"count": qs.count(), "results": rows}
+    if view == "board":
+        columns = {}
+        for row in rows:
+            columns.setdefault(row["status"], []).append(row)
+        result["columns"] = columns
+    return Response(result)
+
+
+@api_view(["GET"])
+def download(request, app, number, file):
+    issue = get_issue(request.user, app, number)
+    files = issue.attachment_set.filter(comment=None)
+    if role(request.user, app) not in TEAM:
+        files = files.filter(internal=False)
+    record = get_object_or_404(files, pk=file)
+    response = FileResponse(
+        io.BytesIO(record.data),
+        as_attachment=True,
+        filename=record.name,
+        content_type="application/octet-stream",
+    )
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@api_view(["GET", "POST"])
+def labels(request, app):
+    from .models import Label
+
+    role(request.user, app, (*TEAM, "viewer") if request.method == "GET" else TEAM)
+    if request.method == "POST":
+        require(
+            isinstance(request.data, dict)
+            and set(request.data) == {"name"}
+            and isinstance(request.data["name"], str)
+            and 0 < len(request.data["name"].strip()) <= 80
+        )
+        label, _ = Label.objects.get_or_create(
+            app_id=app, name=request.data["name"].strip()
+        )
+        return Response({"id": label.pk})
+    return Response(list(Label.objects.filter(app_id=app).values("id", "name")))
