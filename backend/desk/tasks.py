@@ -13,9 +13,12 @@ from .models import Notification
 @transaction.atomic
 def deliver(pk):
     row = Notification.objects.select_for_update().get(pk=pk)
-    if row.sent:
+    if row.sent or row.suppressed:
         return
     if not row.user.is_active or not inbox(row.user).filter(pk=pk).exists():
+        # Suppress future delivery even if the role is later restored.
+        row.suppressed = True
+        row.save(update_fields=["suppressed"])
         return
     if row.user.email and not send_mail(
         "IMG Desk", f"{row.issue.key} · {row.message}", None, [row.user.email]
@@ -39,7 +42,7 @@ def pending():
     ):
         mail_code.delay(pk)
     for pk in (
-        Notification.objects.filter(sent=False)
+        Notification.objects.filter(sent=False, suppressed=False)
         .order_by("updated")
         .values_list("pk", flat=True)[:100]
     ):

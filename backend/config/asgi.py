@@ -12,7 +12,7 @@ from django.urls import path
 
 from desk.live import Live
 
-application = ProtocolTypeRouter(
+router = ProtocolTypeRouter(
     {
         "http": django_app,
         "websocket": AllowedHostsOriginValidator(
@@ -31,3 +31,13 @@ application = ProtocolTypeRouter(
         ),
     }
 )
+
+from desk.protocol import endpoint, transport
+
+
+async def application(scope, receive, send):
+    if scope["type"] == "lifespan":
+        return await transport(scope, receive, send)
+    if scope["type"] == "http" and scope["path"] == "/mcp":
+        return await endpoint(scope, receive, send)
+    return await router(scope, receive, send)

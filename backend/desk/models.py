@@ -261,6 +261,7 @@ class Section(Record):
 
 
 class Notification(Record):
+    suppressed = m.BooleanField(default=False)
     internal = m.BooleanField(default=False)
     sent = m.BooleanField(default=False)
     user = m.ForeignKey(USER, on_delete=m.CASCADE)
@@ -270,6 +271,8 @@ class Notification(Record):
 
 
 class Token(Record):
+    name = m.CharField(max_length=100, default="Desk")
+    used = m.DateTimeField(null=True)
     owner = m.ForeignKey(USER, on_delete=m.CASCADE)
     digest = m.CharField(max_length=64, unique=True)
     scopes = m.JSONField(default=list)

@@ -2,6 +2,7 @@ from django.urls import path
 
 from accounts import views
 from desk import views as desk
+from desk.tokens import tokens
 from health.views import readiness
 
 urlpatterns = [path("api/health/", readiness)]
@@ -30,3 +31,4 @@ urlpatterns += [
     path(base + "issues/<int:number>/workbook/", desk.book),
     path(base + "knowledge/<str:kind>/", desk.knowledge),
 ]
+urlpatterns.append(path("api/tokens/", tokens))

@@ -68,10 +68,15 @@ def issues(request, app, number=None, view="list"):
         return Response(present(item, access, True), 200 if number else 201)
     if number is not None:
         return Response(present(get_issue(request.user, app, number), access, True))
-    form = Filters(data=request.query_params)
-    require(not set(request.query_params) - set(form.fields))
+    return Response(listing(request.user, app, request.query_params, view))
+
+
+def listing(user, app, params, view="list"):
+    access = role(user, app)
+    form = Filters(data=params)
+    require(not set(params) - set(form.fields))
     if access == "reporter":
-        require(view == "list" and not set(request.query_params) - {"page", "size"})
+        require(view == "list" and not set(params) - {"page", "size"})
     form.is_valid(raise_exception=True)
     opts = dict(form.validated_data)
     size = opts.pop("size")
@@ -82,13 +87,13 @@ def issues(request, app, number=None, view="list"):
     if "label" in opts:
         opts["labels__pk"] = opts.pop("label")
     qs = (
-        visible(request.user, app)
+        visible(user, app)
         .filter(**opts)
         .select_related("app")
         .prefetch_related("labels")
     )
     if view == "mine":
-        qs = qs.filter(assignee=request.user)
+        qs = qs.filter(assignee=user)
     if sort.lstrip("-") == "priority":
         qs = qs.annotate(
             rank=Case(*[When(priority=p, then=i) for i, p in enumerate(PRIORITIES)])
@@ -101,7 +106,7 @@ def issues(request, app, number=None, view="list"):
         for row in rows:
             columns.setdefault(row["status"], []).append(row)
         result["columns"] = columns
-    return Response(result)
+    return result
 
 
 @api_view(["GET"])

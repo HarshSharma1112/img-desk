@@ -38,3 +38,22 @@ GET issues/, board/ and mine/ return count and results. Board adds columns for t
 Use multipart/form-data with repeated files on creation or team PATCH. Up to five files per request, each at most 5 MiB. PDF, JPEG and PNG are signature checked, text requires UTF-8. Files are stored transactionally in PostgreSQL. Download through issues/N/files/F/ using the returned attachment ID. Team uploads are internal. The response forces a binary download. Signature checks cannot establish that a document is safe to open. Production requires further file analysis and request limits.
 
 See [role rules](permissions.md).
+
+## Comments, incidents and knowledge
+
+Use the existing session and CSRF conventions. Let I mean /api/apps/{app}/issues/{number}/ and A mean /api/apps/{app}/. All Markdown bodies are untrusted source text.
+
+| Route | Operation | Input and output |
+|---|---|---|
+| I comments/ | GET, POST | GET returns the latest 50 permitted entries. POST {"body":"**Ready** @username","internal":false} or multipart with repeated files. Returns id. Use I files/{file}/ for downloads. |
+| /api/notifications/ | GET, PATCH | Latest 100 accessible notices. PATCH {"id":1,"read":true} marks a single owned notice. |
+| I incident/ | POST, GET | Declare with {"severity":1}, acknowledge with {"action":"ack"}, post {"stage":"identified","body":"Located failure"}. GET returns severity, stage, timeline, escalation time and tta/ttr seconds. |
+| I workbook/ | GET, POST | POST a subset of summary, symptoms, cause, components, steps, fix, verification, prevention, links. Set publish true when all text fields are complete. POST {"topic":"Deployment","fields":["fix"]} to promote a published section. Omit fields to promote all text. |
+| A knowledge/runbook/ | GET | Topic, source ID and Markdown. |
+| A knowledge/docs/ | GET, POST | POST {"path":"guide.md","body":"# Setup"} to create or replace a manual document. GET with q searches sections. |
+| A knowledge/books/ | GET | q searches published workbooks and runbook entries. |
+| A knowledge/repositories/ | GET, POST | POST {"url":"https://github.com/OWNER/REPO"} to link or resync a public repository. GET returns status metadata. |
+| /api/tokens/ | GET, POST, DELETE | See [MCP guide](mcp-tools.md). |
+
+### Live delivery
+Use session cookies and an allowed Origin. Subscribe to /ws/me/, /ws/apps/{app}/ or /ws/apps/{app}/{number}/. A message such as {"kind":"comment","key":"CHK-142"} instructs the client to refetch REST state. Kinds are issue, comment, notification and incident. Board status moves use issue. After reconnect fetch the latest state immediately. The server checks current membership and the saved session on delivery. Loss of access can close the connection on its next event. No commands are accepted over this transport.
